@@ -19,7 +19,7 @@ final class Conexion
 
     private static function configuracion(): array
     {
-        $url = getenv('DATABASE_URL') ?: '';
+        $url = getenv('DATABASE_URL') ?: getenv('POSTGRES_URL') ?: '';
         if ($url !== '') {
             $partes = parse_url($url);
             if ($partes === false || empty($partes['host'])) {
@@ -39,6 +39,14 @@ final class Conexion
                 $dsn .= ';charset=utf8mb4';
             }
             return [$dsn, urldecode($partes['user'] ?? ''), urldecode($partes['pass'] ?? '')];
+        }
+
+        if (getenv('RENDER') && !getenv('DB_HOST')) {
+            throw new RuntimeException(
+                'Falta DATABASE_URL. En Render, vincula la base PostgreSQL al servicio ' .
+                '(Environment → Add Environment Variable → From database) o define DB_HOST, ' .
+                'DB_NAME, DB_USER y DB_PASS.'
+            );
         }
 
         $driver = strtolower(getenv('DB_DRIVER') ?: 'mysql');
