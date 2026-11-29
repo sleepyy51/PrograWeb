@@ -24,6 +24,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      DB_DRIVER: mysql
       DB_HOST: db
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-comision_discriminadora}

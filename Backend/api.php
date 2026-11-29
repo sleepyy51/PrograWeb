@@ -1,9 +1,9 @@
 <?php
-if (getenv('SESSION_DRIVER') === 'mysql') {
-    require_once __DIR__ . '/session_mysql.php';
-    session_set_save_handler(new MysqlSessionHandler(), true);
+if (in_array(getenv('SESSION_DRIVER'), ['db', 'mysql', 'pgsql'], true)) {
+    require_once __DIR__ . '/session_db.php';
+    session_set_save_handler(new DbSessionHandler(), true);
 } elseif (getenv('SESSION_DRIVER') && getenv('SESSION_DRIVER') !== 'files') {
-    throw new RuntimeException('SESSION_DRIVER must be "files" or "mysql".');
+    throw new RuntimeException('SESSION_DRIVER debe ser "files" o "db".');
 }
 
 if (getenv('VERCEL') === '1') {
@@ -43,14 +43,8 @@ function requerirSesion()
 
 function obtenerConexion()
 {
-    $hostname = getenv('DB_HOST') ?: '127.0.0.1';
-    $dbName = getenv('DB_NAME') ?: 'comision_discriminadora';
-    $dbUser = getenv('DB_USER') ?: 'root';
-    $dbPass = getenv('DB_PASS') ?: '';
-    $port = (int) (getenv('DB_PORT') ?: 3306);
-
     try {
-        return (new Conexion($hostname, $dbName, $dbUser, $dbPass, $port))->conectar();
+        return Conexion::conectar();
     } catch (Throwable $e) {
         responder(['ok' => false, 'mensaje' => 'No fue posible conectar con la base de datos.'], 500);
     }
@@ -65,6 +59,18 @@ function fechaValida($valor)
 {
     $fecha = DateTime::createFromFormat('!Y-m-d', $valor);
     return $fecha && $fecha->format('Y-m-d') === $valor;
+}
+
+function insertarConId(PDO $conexion, string $sql, array $parametros): int
+{
+    if (Conexion::driver($conexion) === 'pgsql') {
+        $stmt = $conexion->prepare($sql . ' RETURNING id');
+        $stmt->execute($parametros);
+        return (int) $stmt->fetchColumn();
+    }
+    $stmt = $conexion->prepare($sql);
+    $stmt->execute($parametros);
+    return (int) $conexion->lastInsertId();
 }
 
 function paypalConfig()
@@ -225,16 +231,12 @@ try {
         }
 
         $conexion = obtenerConexion();
-        $stmt = mysqli_prepare(
-            $conexion,
+        $stmt = $conexion->prepare(
             'SELECT id, nombre_completo, nombre_usuario, correo, contrasena_hash
              FROM usuarios WHERE nombre_usuario = ? AND activo = TRUE LIMIT 1'
         );
-        mysqli_stmt_bind_param($stmt, 's', $usuario);
-        mysqli_stmt_execute($stmt);
-        $resultado = mysqli_stmt_get_result($stmt);
-        $registro = mysqli_fetch_assoc($resultado);
-        mysqli_stmt_close($stmt);
+        $stmt->execute([$usuario]);
+        $registro = $stmt->fetch();
 
         if (!$registro || !password_verify($contrasena, $registro['contrasena_hash'])) {
             responder(['ok' => false, 'mensaje' => 'Usuario o contraseña incorrectos.'], 401);
@@ -329,19 +331,14 @@ try {
     }
 
     if ($accion === 'convocatorias') {
-        $resultado = mysqli_query(
-            $conexion,
+        $resultado = $conexion->query(
             'SELECT c.id, c.nombre, c.tipo, c.fecha_inicio, c.fecha_fin, c.clave_registro,
-                    c.creada_en, COALESCE(u.nombre_completo, "Sin responsable") AS responsable
+                    c.creada_en, COALESCE(u.nombre_completo, \'Sin responsable\') AS responsable
              FROM convocatorias c
              LEFT JOIN usuarios u ON u.id = c.responsable_id
              ORDER BY c.creada_en DESC'
         );
-        $convocatorias = [];
-        while ($fila = mysqli_fetch_assoc($resultado)) {
-            $convocatorias[] = $fila;
-        }
-        responder(['ok' => true, 'convocatorias' => $convocatorias]);
+        responder(['ok' => true, 'convocatorias' => $resultado->fetchAll()]);
     }
 
     if ($accion === 'convocatoria') {
@@ -350,37 +347,27 @@ try {
             responder(['ok' => false, 'mensaje' => 'Convocatoria inválida.'], 422);
         }
 
-        $stmt = mysqli_prepare(
-            $conexion,
+        $stmt = $conexion->prepare(
             'SELECT c.id, c.nombre, c.tipo, c.fecha_inicio, c.fecha_fin, c.clave_registro,
-                    c.creada_en, COALESCE(u.nombre_completo, "Sin responsable") AS responsable
+                    c.creada_en, COALESCE(u.nombre_completo, \'Sin responsable\') AS responsable
              FROM convocatorias c
              LEFT JOIN usuarios u ON u.id = c.responsable_id
              WHERE c.id = ?'
         );
-        mysqli_stmt_bind_param($stmt, 'i', $id);
-        mysqli_stmt_execute($stmt);
-        $convocatoria = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
+        $stmt->execute([$id]);
+        $convocatoria = $stmt->fetch();
 
         if (!$convocatoria) {
             responder(['ok' => false, 'mensaje' => 'Convocatoria no encontrada.'], 404);
         }
 
-        $stmt = mysqli_prepare(
-            $conexion,
+        $stmt = $conexion->prepare(
             'SELECT id, nombre_persona, codigo, fecha_ingreso, nombre_proyecto, fecha_terminado,
                     pago_estado
              FROM proyectos WHERE convocatoria_id = ? ORDER BY fecha_ingreso, id'
         );
-        mysqli_stmt_bind_param($stmt, 'i', $id);
-        mysqli_stmt_execute($stmt);
-        $resultado = mysqli_stmt_get_result($stmt);
-        $proyectos = [];
-        while ($fila = mysqli_fetch_assoc($resultado)) {
-            $proyectos[] = $fila;
-        }
-        mysqli_stmt_close($stmt);
+        $stmt->execute([$id]);
+        $proyectos = $stmt->fetchAll();
 
         responder(['ok' => true, 'convocatoria' => $convocatoria, 'proyectos' => $proyectos]);
     }
@@ -390,25 +377,21 @@ try {
         if (!$proyectoId) {
             responder(['ok' => false, 'mensaje' => 'Proyecto inválido.'], 422);
         }
-        $stmt = mysqli_prepare(
-            $conexion,
+        $stmt = $conexion->prepare(
             'SELECT p.id, p.nombre_proyecto, p.codigo, p.nombre_persona, p.pago_estado,
-                    p.paypal_order_id, p.pagado_en, c.nombre AS convocatoria,
-                    ? AS monto_pago, ? AS moneda_pago
+                    p.paypal_order_id, p.pagado_en, c.nombre AS convocatoria
              FROM proyectos p
              JOIN convocatorias c ON c.id = p.convocatoria_id
              WHERE p.id = ?'
         );
-        $monto = getenv('PAYPAL_AMOUNT') ?: '1.00';
-        $moneda = getenv('PAYPAL_CURRENCY') ?: 'USD';
-        mysqli_stmt_bind_param($stmt, 'ssi', $monto, $moneda, $proyectoId);
-        mysqli_stmt_execute($stmt);
-        $proyecto = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
+        $stmt->execute([$proyectoId]);
+        $proyecto = $stmt->fetch();
 
         if (!$proyecto || $proyecto['pago_estado'] !== 'pagado') {
             responder(['ok' => false, 'mensaje' => 'El recibo solo está disponible para pagos completados.'], 404);
         }
+        $proyecto['monto_pago'] = getenv('PAYPAL_AMOUNT') ?: '1.00';
+        $proyecto['moneda_pago'] = getenv('PAYPAL_CURRENCY') ?: 'USD';
         enviarReciboPdf($proyecto);
     }
 
@@ -427,21 +410,14 @@ try {
             responder(['ok' => false, 'mensaje' => 'La fecha final no puede ser anterior a la inicial.'], 422);
         }
 
-        $stmt = mysqli_prepare(
+        $responsable = (int) $_SESSION['usuario_id'];
+        $id = insertarConId(
             $conexion,
             'INSERT INTO convocatorias
              (nombre, tipo, fecha_inicio, fecha_fin, clave_registro, responsable_id)
-             VALUES (?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?)',
+            [$nombre, $tipo, $inicio, $fin, $clave, $responsable]
         );
-        $responsable = (int) $_SESSION['usuario_id'];
-        mysqli_stmt_bind_param($stmt, 'sssssi', $nombre, $tipo, $inicio, $fin, $clave, $responsable);
-        $ok = mysqli_stmt_execute($stmt);
-        $id = mysqli_insert_id($conexion);
-        mysqli_stmt_close($stmt);
-
-        if (!$ok) {
-            responder(['ok' => false, 'mensaje' => 'No fue posible crear la convocatoria.'], 500);
-        }
         responder(['ok' => true, 'id' => $id]);
     }
 
@@ -472,14 +448,11 @@ try {
             responder(['ok' => false, 'mensaje' => 'Las fechas del proyecto no son válidas.'], 422);
         }
 
-        $stmt = mysqli_prepare(
-            $conexion,
+        $stmt = $conexion->prepare(
             'SELECT fecha_inicio, fecha_fin FROM convocatorias WHERE id = ?'
         );
-        mysqli_stmt_bind_param($stmt, 'i', $convocatoriaId);
-        mysqli_stmt_execute($stmt);
-        $convocatoria = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
+        $stmt->execute([$convocatoriaId]);
+        $convocatoria = $stmt->fetch();
 
         if (!$convocatoria) {
             responder(['ok' => false, 'mensaje' => 'La convocatoria no existe.'], 404);
@@ -491,35 +464,33 @@ try {
             responder(['ok' => false, 'mensaje' => 'La fecha de terminado no puede ser anterior a la fecha de ingreso.'], 422);
         }
 
-        $stmt = mysqli_prepare(
-            $conexion,
-            'INSERT INTO proyectos
-             (convocatoria_id, nombre_persona, codigo, fecha_ingreso, nombre_proyecto, fecha_terminado,
-              pago_estado, paypal_order_id, pagado_en)
-             VALUES (?, ?, ?, ?, ?, NULLIF(?, ""), "pagado", ?, NOW())'
-        );
-        mysqli_stmt_bind_param(
-            $stmt,
-            'issssss',
-            $convocatoriaId,
-            $nombrePersona,
-            $codigo,
-            $fechaIngreso,
-            $nombreProyecto,
-            $fechaTerminado,
-            $paypalOrderId
-        );
-        $ok = mysqli_stmt_execute($stmt);
-        $errorMysql = mysqli_stmt_errno($stmt);
-        mysqli_stmt_close($stmt);
-
-        if (!$ok) {
-            $mensaje = $errorMysql === 1062
-                ? 'El código del proyecto ya está registrado.'
-                : 'No fue posible crear el proyecto.';
-            responder(['ok' => false, 'mensaje' => $mensaje], $errorMysql === 1062 ? 409 : 500);
+        try {
+            $id = insertarConId(
+                $conexion,
+                'INSERT INTO proyectos
+                 (convocatoria_id, nombre_persona, codigo, fecha_ingreso, nombre_proyecto, fecha_terminado,
+                  pago_estado, paypal_order_id, pagado_en)
+                 VALUES (?, ?, ?, ?, ?, ?, \'pagado\', ?, NOW())',
+                [
+                    $convocatoriaId,
+                    $nombrePersona,
+                    $codigo,
+                    $fechaIngreso,
+                    $nombreProyecto,
+                    $fechaTerminado !== '' ? $fechaTerminado : null,
+                    $paypalOrderId,
+                ]
+            );
+        } catch (PDOException $e) {
+            $duplicado = $e->getCode() === '23505' || (($e->errorInfo[1] ?? null) === 1062);
+            responder([
+                'ok' => false,
+                'mensaje' => $duplicado
+                    ? 'El código del proyecto ya está registrado.'
+                    : 'No fue posible crear el proyecto.',
+            ], $duplicado ? 409 : 500);
         }
-        responder(['ok' => true, 'id' => mysqli_insert_id($conexion)]);
+        responder(['ok' => true, 'id' => $id]);
     }
 
     if ($accion === 'exportar') {
@@ -528,14 +499,13 @@ try {
         header('Content-Disposition: attachment; filename="convocatorias.csv"');
         $salida = fopen('php://output', 'w');
         fputcsv($salida, ['Nombre', 'Tipo', 'Fecha inicio', 'Fecha fin', 'Clave', 'Responsable']);
-        $resultado = mysqli_query(
-            $conexion,
+        $resultado = $conexion->query(
             'SELECT c.nombre, c.tipo, c.fecha_inicio, c.fecha_fin, c.clave_registro,
-                    COALESCE(u.nombre_completo, "Sin responsable")
+                    COALESCE(u.nombre_completo, \'Sin responsable\')
              FROM convocatorias c LEFT JOIN usuarios u ON u.id = c.responsable_id
              ORDER BY c.creada_en DESC'
         );
-        while ($fila = mysqli_fetch_row($resultado)) {
+        while ($fila = $resultado->fetch(PDO::FETCH_NUM)) {
             fputcsv($salida, $fila);
         }
         fclose($salida);
@@ -545,8 +515,4 @@ try {
     responder(['ok' => false, 'mensaje' => 'Acción no encontrada.'], 404);
 } catch (Throwable $e) {
     responder(['ok' => false, 'mensaje' => 'Ocurrió un error al procesar la solicitud.'], 500);
-} finally {
-    if ($conexion) {
-        mysqli_close($conexion);
-    }
 }

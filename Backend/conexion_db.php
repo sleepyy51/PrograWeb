@@ -1,122 +1,60 @@
 <?php
-class Conexion
+final class Conexion
 {
-    private $hostname;
-    private $db_name;
-    private $db_user;
-    private $db_pass;
-    private $puerto;
-
-    function __construct($hostname, $db_name, $user, $db_pass, $puerto)
+    public static function conectar(): PDO
     {
-        $this->hostname = $hostname;
-        $this->db_name = $db_name;
-        $this->db_user = $user;
-        $this->db_pass = $db_pass;
-        $this->puerto = $puerto;
+        [$dsn, $usuario, $contrasena] = self::configuracion();
+
+        return new PDO($dsn, $usuario, $contrasena, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
     }
 
-    function conectar()
+    public static function driver(PDO $pdo): string
     {
-        $conexion = mysqli_connect(
-            $this->hostname,
-            $this->db_user,
-            $this->db_pass,
-            $this->db_name,
-            $this->puerto
-        );
+        return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    }
 
-        if (!$conexion) {
-            die("Error de conexión: " . mysqli_connect_error());
+    private static function configuracion(): array
+    {
+        $url = getenv('DATABASE_URL') ?: '';
+        if ($url !== '') {
+            $partes = parse_url($url);
+            if ($partes === false || empty($partes['host'])) {
+                throw new RuntimeException('DATABASE_URL no es válida.');
+            }
+            $driver = str_starts_with($partes['scheme'] ?? '', 'postgres') ? 'pgsql' : 'mysql';
+            $dsn = $driver
+                . ':host=' . $partes['host']
+                . ';port=' . ($partes['port'] ?? ($driver === 'pgsql' ? 5432 : 3306))
+                . ';dbname=' . ltrim($partes['path'] ?? '', '/');
+            $opciones = [];
+            parse_str($partes['query'] ?? '', $opciones);
+            if ($driver === 'pgsql' && isset($opciones['sslmode'])) {
+                $dsn .= ';sslmode=' . $opciones['sslmode'];
+            }
+            if ($driver === 'mysql') {
+                $dsn .= ';charset=utf8mb4';
+            }
+            return [$dsn, urldecode($partes['user'] ?? ''), urldecode($partes['pass'] ?? '')];
         }
-        mysqli_set_charset($conexion, "utf8mb4");
-        return $conexion;
-    }
 
-    function desconectar($conexion)
-    {
-        return mysqli_close($conexion);
-    }
-
-    function buscar($tabla, $conexion)
-    {
-        $query = mysqli_query($conexion, "SELECT * FROM `$tabla`");
-        return $query;
-    }
-
-    function insertarUsuario($nombre_completo, $nombre_usuario, $correo, $contrasena, $conexion)
-    {
-        $sql = "INSERT INTO usuarios (nombre_completo, nombre_usuario, correo, contrasena_hash) VALUES (?, ?, ?, ?)";
-        $stmt = mysqli_prepare($conexion, $sql);
-        $hash = password_hash($contrasena, PASSWORD_DEFAULT);
-
-        mysqli_stmt_bind_param($stmt, "ssss", $nombre_completo, $nombre_usuario, $correo, $hash);
-        $ok = mysqli_stmt_execute($stmt);
-
-        mysqli_stmt_close($stmt);
-        return $ok;
-    }
-
-    function borrarUsuario($nombre_usuario, $conexion)
-    {
-        $sql = "DELETE FROM usuarios WHERE nombre_usuario = ?";
-        $stmt = mysqli_prepare($conexion, $sql);
-        $ok = mysqli_stmt_execute($stmt);
-
-        mysqli_stmt_close($stmt);
-        return $ok;
-    }
-
-    function insertarConvocatoria($nombre, $tipo, $fecha_inicio, $fecha_fin, $clave_registro, $responsable_id, $conexion)
-    {
-        $sql = "INSERT INTO convocatorias
-                (nombre, tipo, fecha_inicio, fecha_fin, clave_registro, responsable_id)
-                VALUES (?, ?, ?, ?, ?, ?)";
-        $stmt = mysqli_prepare($conexion, $sql);
-
-        mysqli_stmt_bind_param(
-            $stmt,
-            "sssssi",
-            $nombre,
-            $tipo,
-            $fecha_inicio,
-            $fecha_fin,
-            $clave_registro,
-            $responsable_id
-        );
-        $ok = mysqli_stmt_execute($stmt);
-
-        mysqli_stmt_close($stmt);
-        return $ok;
-    }
-
-    function insertarProyecto(
-        $convocatoria_id,
-        $nombre_persona,
-        $codigo,
-        $fecha_ingreso,
-        $nombre_proyecto,
-        $fecha_terminado,
-        $conexion
-    ) {
-        $sql = "INSERT INTO proyectos
-                (convocatoria_id, nombre_persona, codigo, fecha_ingreso, nombre_proyecto, fecha_terminado)
-                VALUES (?, ?, ?, ?, ?, ?)";
-        $stmt = mysqli_prepare($conexion, $sql);
-
-        mysqli_stmt_bind_param(
-            $stmt,
-            "isssss",
-            $convocatoria_id,
-            $nombre_persona,
-            $codigo,
-            $fecha_ingreso,
-            $nombre_proyecto,
-            $fecha_terminado
-        );
-        $ok = mysqli_stmt_execute($stmt);
-
-        mysqli_stmt_close($stmt);
-        return $ok;
+        $driver = strtolower(getenv('DB_DRIVER') ?: 'mysql');
+        if (!in_array($driver, ['mysql', 'pgsql'], true)) {
+            throw new RuntimeException('DB_DRIVER debe ser "mysql" o "pgsql".');
+        }
+        $dsn = $driver
+            . ':host=' . (getenv('DB_HOST') ?: '127.0.0.1')
+            . ';port=' . (getenv('DB_PORT') ?: ($driver === 'pgsql' ? 5432 : 3306))
+            . ';dbname=' . (getenv('DB_NAME') ?: 'comision_discriminadora');
+        if ($driver === 'pgsql' && getenv('DB_SSLMODE')) {
+            $dsn .= ';sslmode=' . getenv('DB_SSLMODE');
+        }
+        if ($driver === 'mysql') {
+            $dsn .= ';charset=utf8mb4';
+        }
+        return [$dsn, getenv('DB_USER') ?: 'root', getenv('DB_PASS') ?: ''];
     }
 }
