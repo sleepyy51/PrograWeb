@@ -21,9 +21,9 @@
             <h1>Comisión Discriminadora</h1>
             <form class="login-form">
                 <label for="usuario">Usuario</label>
-                <input id="usuario" name="usuario" type="text" autocomplete="username" required>
+                <input id="usuario" name="usuario" type="text" autocomplete="username" pattern="[A-Za-z0-9._@+\x2D]{1,80}" maxlength="80" title="Usa solo letras, números, punto, guion, guion bajo o @." required>
                 <label for="contrasena">Contraseña</label>
-                <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required>
+                <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" pattern=".{1,255}" maxlength="255" title="La contraseña es obligatoria." required>
                 <p class="form-error" data-error hidden></p>
                 <button class="button button-primary" type="submit">Entrar</button>
             </form>
