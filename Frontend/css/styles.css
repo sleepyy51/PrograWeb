@@ -212,6 +212,54 @@ a {
     border-top: .3rem solid var(--line);
 }
 
+.flyer-carousel {
+    position: relative;
+    display: flex;
+    min-height: 19rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    margin: 0 clamp(0rem, 2vw, 2rem) 2rem;
+    padding: 2.4rem clamp(1.5rem, 4vw, 3.5rem);
+    color: var(--white);
+    background: linear-gradient(120deg, var(--navy), #39759a);
+}
+
+.flyer-slide {
+    max-width: 70rem;
+}
+
+.flyer-slide h2,
+.flyer-slide p {
+    margin: .5rem 0;
+}
+
+.flyer-slide h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.flyer-kicker {
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.flyer-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 1rem;
+}
+
+.flyer-controls button {
+    padding: .8rem 1rem;
+    border: 1px solid var(--white);
+    color: var(--white);
+    background: transparent;
+    cursor: pointer;
+}
+
 .data-card,
 .detail-card {
     margin: 0 clamp(0rem, 2vw, 2rem);
@@ -599,6 +647,11 @@ a {
     .toolbar .button {
         width: 100%;
         flex: 0 0 auto;
+    }
+
+    .flyer-carousel {
+        align-items: flex-start;
+        flex-direction: column;
     }
 
     .form-actions {

@@ -28,6 +28,61 @@ const cargarPayPal = (clientId, currency) => new Promise((resolve, reject) => {
     document.head.appendChild(script);
 });
 
+const configurarValidacionCliente = () => {
+    document.querySelectorAll('form').forEach((form) => {
+        form.querySelectorAll('input[pattern]').forEach((campo) => {
+            campo.addEventListener('input', () => campo.setCustomValidity(''));
+        });
+    });
+
+    const validarPeriodo = (form, inicioSelector, finSelector) => {
+        const inicio = form.querySelector(inicioSelector);
+        const fin = form.querySelector(finSelector);
+        const validar = () => fin.setCustomValidity(
+            inicio.value && fin.value && fin.value < inicio.value
+                ? 'La fecha final no puede ser anterior a la fecha inicial.'
+                : '',
+        );
+        inicio.addEventListener('change', validar);
+        fin.addEventListener('change', validar);
+    };
+
+    const convocatoria = document.querySelector('.convocation-form');
+    if (convocatoria) validarPeriodo(convocatoria, '[name="inicio"]', '[name="fin"]');
+
+    const proyecto = document.querySelector('.project-form');
+    if (proyecto) {
+        const ingreso = proyecto.querySelector('[name="fecha_ingreso"]');
+        const terminado = proyecto.querySelector('[name="fecha_terminado"]');
+        const validar = () => terminado.setCustomValidity(
+            ingreso.value && terminado.value && terminado.value < ingreso.value
+                ? 'La fecha de terminado no puede ser anterior a la fecha de ingreso.'
+                : '',
+        );
+        ingreso.addEventListener('change', validar);
+        terminado.addEventListener('change', validar);
+    }
+};
+
+const configurarCarrusel = () => {
+    if (!window.jQuery) return;
+    $('.flyer-carousel').each(function () {
+        const carrusel = $(this);
+        const diapositivas = carrusel.find('[data-flyer-slide]');
+        const contador = carrusel.find('[data-flyer-count]');
+        let actual = 0;
+
+        diapositivas.removeAttr('hidden').hide().eq(actual).show();
+        const mostrar = (indice) => {
+            actual = (indice + diapositivas.length) % diapositivas.length;
+            diapositivas.hide().eq(actual).show();
+            contador.text(`${actual + 1} / ${diapositivas.length}`);
+        };
+        carrusel.find('[data-flyer-prev]').on('click', () => mostrar(actual - 1));
+        carrusel.find('[data-flyer-next]').on('click', () => mostrar(actual + 1));
+    });
+};
+
 const proteger = async () => {
     try {
         return await request('sesion');
@@ -38,6 +93,8 @@ const proteger = async () => {
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
+    configurarValidacionCliente();
+    configurarCarrusel();
     const login = document.querySelector('.login-form');
     const error = document.querySelector('[data-error]');
 

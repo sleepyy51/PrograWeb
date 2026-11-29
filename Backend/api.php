@@ -1,4 +1,21 @@
 <?php
+if (getenv('SESSION_DRIVER') === 'mysql') {
+    require_once __DIR__ . '/session_mysql.php';
+    session_set_save_handler(new MysqlSessionHandler(), true);
+} elseif (getenv('SESSION_DRIVER') && getenv('SESSION_DRIVER') !== 'files') {
+    throw new RuntimeException('SESSION_DRIVER must be "files" or "mysql".');
+}
+
+if (getenv('VERCEL') === '1') {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
 session_start();
 
 header('Content-Type: application/json; charset=utf-8');
