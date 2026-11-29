@@ -1,14 +1,15 @@
-FROM php:8.3-apache
+FROM dunglas/frankenphp:1-php8.4-alpine
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libcurl4-openssl-dev \
-    && docker-php-ext-install mysqli curl \
-    && rm -rf /var/lib/apt/lists/*
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && install-php-extensions mysqli curl
 
-WORKDIR /var/www/html
-COPY index.php /var/www/html/index.php
-COPY Backend/api.php Backend/conexion_db.php /var/www/html/Backend/
-COPY Frontend/ /var/www/html/Frontend/
+WORKDIR /app
+COPY index.php ./
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY Backend/api.php Backend/conexion_db.php Backend/session_mysql.php ./Backend/
+COPY Frontend/ ./Frontend/
 COPY Backend/docker-bootstrap.php /usr/local/bin/docker-bootstrap.php
 
-CMD ["sh", "-c", "php /usr/local/bin/docker-bootstrap.php && exec apache2-foreground"]
+ENV PORT=80
+
+CMD ["sh", "-c", "php /usr/local/bin/docker-bootstrap.php && exec frankenphp run --config /etc/caddy/Caddyfile"]

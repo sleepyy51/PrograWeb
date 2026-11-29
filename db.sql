@@ -8,6 +8,14 @@ CREATE DATABASE IF NOT EXISTS comision_discriminadora
   COLLATE utf8mb4_0900_ai_ci;
 USE comision_discriminadora;
 
+CREATE TABLE IF NOT EXISTS php_sessions (
+  session_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  session_data MEDIUMBLOB NOT NULL,
+  expires_at BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (session_id),
+  KEY ix_php_sessions_expires (expires_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS usuarios (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   nombre_completo VARCHAR(160) NOT NULL,

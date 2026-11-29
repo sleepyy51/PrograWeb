@@ -15,6 +15,15 @@ if ($dbPass === '' || $adminPassword === '') {
 
 $conexion = new mysqli($hostname, $dbUser, $dbPass, $dbName, $port);
 $conexion->set_charset('utf8mb4');
+$conexion->query(
+    'CREATE TABLE IF NOT EXISTS php_sessions (
+        session_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        session_data MEDIUMBLOB NOT NULL,
+        expires_at BIGINT UNSIGNED NOT NULL,
+        PRIMARY KEY (session_id),
+        KEY ix_php_sessions_expires (expires_at)
+    ) ENGINE=InnoDB'
+);
 $hash = password_hash($adminPassword, PASSWORD_DEFAULT);
 $stmt = $conexion->prepare(
     'INSERT INTO usuarios (nombre_completo, nombre_usuario, contrasena_hash, activo)
