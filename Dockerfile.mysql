@@ -1,3 +1,6 @@
 FROM mysql:8.0
 
+# The CLI defaults to latin1; seed data with accents must be read as utf8mb4.
+RUN printf '[client]\ndefault-character-set=utf8mb4\n' > /etc/mysql/conf.d/client.cnf
+
 COPY db.sql /docker-entrypoint-initdb.d/001-db.sql
