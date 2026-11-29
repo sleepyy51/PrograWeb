@@ -1,7 +1,9 @@
 FROM dunglas/frankenphp:1-php8.4-alpine
 
+# Render drops all capabilities; the file cap makes execve fail with EPERM.
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
-    && install-php-extensions pdo_mysql pdo_pgsql curl
+    && install-php-extensions pdo_mysql pdo_pgsql curl \
+    && setcap -r /usr/local/bin/frankenphp
 
 WORKDIR /app
 COPY index.php ./
